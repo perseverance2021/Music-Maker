@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music Maker</title>
+  <style>
+    :root {
+      --bg: #0c0c10;
+      --surface: #14141c;
+      --surface-2: #1c1c28;
+      --border: #2a2a3a;
+      --text: #ececf2;
+      --muted: #7a7a92;
+      --accent: #7c6cf0;
+      --accent-hover: #8f82f5;
+      --danger: #e06b5a;
+      --playhead: rgba(124, 108, 240, 0.18);
+      --radius: 10px;
+      --cols: 20;
+      --cell-size: 38px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      line-height: 1.4;
+    }
+
+    .app {
+      max-width: 1200px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0.75rem 1rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      min-height: 0;
+    }
+
+    header {
+      flex-shrink: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+
+    .status {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status strong { color: var(--text); }
+
+    .layout {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 240px;
+      gap: 0.75rem;
+      align-items: stretch;
+    }
+
+    @media (max-width: 820px) {
+      html, body { overflow: auto; }
+      body { min-height: 100%; height: auto; }
+      .app { height: auto; max-height: none; overflow: visible; }
+      .layout { grid-template-columns: 1fr; flex: none; }
+      .grid-panel { min-height: 520px; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.75rem;
+      min-height: 0;
+    }
+
+    .grid-panel {
+      display: flex;
+      flex-direction: column;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      overflow-y: auto;
+    }
+
+    .section-title {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.45rem;
+    }
+
+    .grid-wrapper {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: max-content;
+    }
+
+    .beat-labels,
+    .column-labels,
+    .sound-select-row {
+      flex-shrink: 0;
+    }
+
+    .beat-labels,
+    .column-labels,
+    .grid-row {
+      display: grid;
+      grid-template-columns: 52px repeat(var(--cols), var(--cell-size));
+      gap: 3px;
+      align-items: stretch;
+    }
+
+    .grid-row {
+      flex: 1 1 0;
+      min-height: 16px;
+    }
+
+    .pitch-label,
+    .col-btn {
+      font-size: clamp(0.55rem, 0.95vh, 0.68rem);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .beat-labels span,
+    .column-labels span {
+      font-size: clamp(0.55rem, 0.95vh, 0.68rem);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .beat-labels span:first-child,
+    .column-labels span:first-child { visibility: hidden; }
+
+    .beat-labels span:not(:first-child) {
+      font-weight: 600;
+      color: #9898b0;
+    }
+
+    .col-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 4px;
+      padding: 2px;
+      cursor: pointer;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      height: 100%;
+      min-height: 22px;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .col-btn:hover { background: var(--surface-2); color: var(--text); }
+    .col-btn.muted { opacity: 0.35; text-decoration: line-through; }
+    .col-btn.solo { color: var(--accent); font-weight: 600; }
+    .col-btn.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+    .sound-select-row {
+      display: grid;
+      grid-template-columns: 52px repeat(var(--cols), var(--cell-size));
+      gap: 3px;
+      align-items: center;
+      min-height: 20px;
+    }
+
+    .sound-select-row select {
+      width: var(--cell-size);
+      height: 100%;
+      min-height: 18px;
+      max-height: 22px;
+      padding: 0;
+      font-size: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      color: transparent;
+      background-image: linear-gradient(135deg, var(--swatch) 55%, var(--surface-2) 55%);
+    }
+
+    .sound-select-row select:hover { border-color: #555570; }
+    .sound-select-row select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .sound-editor {
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .sound-editor-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0.4rem;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+
+    .sound-editor-row label { color: var(--muted); min-width: 3.5rem; }
+
+    .sound-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--swatch, #888);
+      flex-shrink: 0;
+    }
+
+    .pitch-label {
+      text-align: right;
+      padding-right: 6px;
+      cursor: pointer;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .pitch-label:hover { background: var(--surface-2); color: var(--text); }
+
+    .cell {
+      width: var(--cell-size);
+      height: 100%;
+      min-height: 14px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: background 0.08s, transform 0.08s, box-shadow 0.08s, border-color 0.08s;
+    }
+
+    .cell:hover { border-color: #44445a; }
+
+    .cell.active {
+      background: var(--color);
+      border-color: color-mix(in srgb, var(--color) 80%, white);
+      box-shadow: 0 0 10px color-mix(in srgb, var(--color) 45%, transparent);
+    }
+
+    .cell.playing {
+      transform: scale(1.06);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--color) 65%, transparent);
+    }
+
+    .cell.playhead {
+      outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+      outline-offset: -2px;
+    }
+
+    .transport {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+    }
+
+    button, select {
+      font: inherit;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button {
+      padding: 0.55rem 0.75rem;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      transition: background 0.12s, transform 0.08s;
+    }
+
+    button:hover { background: #252535; }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      grid-column: span 2;
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+      padding: 0.7rem;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary.playing { background: var(--danger); border-color: var(--danger); }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      padding: 0.35rem 0;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+    }
+
+    .slider-row {
+      display: grid;
+      gap: 0.35rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .slider-row .val {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    select {
+      width: 100%;
+      padding: 0.5rem 0.6rem;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+    }
+
+    .tool-grid button { font-size: 0.82rem; padding: 0.5rem; }
+
+    .save-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 0.35rem;
+      align-items: center;
+    }
+
+    .save-row select { grid-column: 1 / -1; }
+
+    .hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 0.65rem;
+      line-height: 1.5;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 0.05rem 0.35rem;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.68rem;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Music Maker</h1>
+        <p id="gridMeta">20 pitches × 20 columns · click or drag to paint · columns play left to right</p>
+      </div>
+      <div class="status" id="status">
+        <div><strong id="noteCount">0</strong> notes active</div>
+        <div>Step <strong id="currentStep">—</strong> / <strong id="totalSteps">20</strong></div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="panel grid-panel">
+        <div class="grid-wrapper" id="gridWrapper"></div>
+      </div>
+
+      <aside class="panel sidebar">
+        <section>
+          <div class="section-title">Transport</div>
+          <div class="transport">
+            <button class="btn-primary" id="playBtn">▶ Play</button>
+            <button id="undoBtn" disabled>Undo</button>
+            <button id="redoBtn" disabled>Redo</button>
+          </div>
+          <label class="toggle-row">
+            Loop playback
+            <input type="checkbox" id="loopToggle" checked>
+          </label>
+          <label class="toggle-row">
+            Metronome click
+            <input type="checkbox" id="metronomeToggle">
+          </label>
+        </section>
+
+        <section>
+          <div class="section-title">Sounds</div>
+          <div class="sound-editor">
+            <div class="sound-editor-row">
+              <label for="editColSelect">Column</label>
+              <select id="editColSelect"></select>
+              <button id="previewSoundBtn" title="Preview sound">▶</button>
+            </div>
+            <div class="sound-editor-row">
+              <label for="editSoundSelect">Sound</label>
+              <select id="editSoundSelect"></select>
+              <span class="sound-swatch" id="editSoundSwatch"></span>
+            </div>
+            <button id="applyAllSoundsBtn" style="font-size:0.82rem;padding:0.45rem">Apply to all columns</button>
+          </div>
+        </section>
+
+        <section>
+          <div class="section-title">Mix</div>
+          <label class="slider-row">
+            <span>Tempo · <span class="val" id="tempoVal">120 BPM</span></span>
+            <input type="range" id="tempo" min="60" max="240" value="120">
+          </label>
+          <label class="slider-row">
+            <span>Volume · <span class="val" id="volumeVal">80%</span></span>
+            <input type="range" id="volume" min="0" max="100" value="80">
+          </label>
+          <label class="slider-row">
+            <span>Columns · <span class="val" id="colCountVal">20</span></span>
+            <input type="range" id="colCount" min="4" max="50" value="20">
+          </label>
+          <label class="slider-row">
+            <span>Scale</span>
+            <select id="scaleSelect">
+              <option value="pentatonic">Pentatonic (C)</option>
+              <option value="major">Major (C)</option>
+              <option value="minor">Minor (A)</option>
+              <option value="blues">Blues</option>
+            </select>
+          </label>
+        </section>
+
+        <section>
+          <div class="section-title">Pattern</div>
+          <div class="tool-grid">
+            <button id="randomBtn">Randomize</button>
+            <button id="invertBtn">Invert</button>
+            <button id="shiftLeftBtn">Shift ←</button>
+            <button id="shiftRightBtn">Shift →</button>
+            <button id="clearBtn">Clear all</button>
+            <button id="fillBtn">Fill beat</button>
+          </div>
+          <label class="slider-row" style="margin-top:0.55rem">
+            <span>Preset</span>
+            <select id="presetSelect">
+              <option value="">Load preset…</option>
+              <option value="arp">Arpeggio</option>
+              <option value="beat">Simple beat</option>
+              <option value="melody">Melody line</option>
+              <option value="chords">Chord stabs</option>
+            </select>
+          </label>
+        </section>
+
+        <section>
+          <div class="section-title">Save</div>
+          <div class="save-row">
+            <select id="slotSelect">
+              <option value="0">Slot 1</option>
+              <option value="1">Slot 2</option>
+              <option value="2">Slot 3</option>
+            </select>
+            <button id="saveBtn">Save</button>
+            <button id="loadBtn">Load</button>
+          </div>
+        </section>
+
+        <p class="hint">
+          <kbd>Space</kbd> play/stop ·
+          <kbd>Z</kbd>/<kbd>Y</kbd> undo/redo ·
+          drag to paint ·
+          click pitch to clear row ·
+          click sound to mute (double-click solo) ·
+          use dropdowns under grid or sidebar to change sounds
+        </p>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const ROWS = 20;
+    const MIN_COLS = 4;
+    const MAX_COLS = 50;
+    const DEFAULT_COL_COUNT = 20;
+    let colCount = DEFAULT_COL_COUNT;
+    const STORAGE_KEY = "music-maker-slots-v5";
+
+    const SOUND_PALETTE = [
+      { id: "sine",     name: "Sine",     type: "sine",     color: "#74b9ff" },
+      { id: "square",   name: "Square",   type: "square",   color: "#fd79a8" },
+      { id: "saw",      name: "Saw",      type: "sawtooth", color: "#ffeaa7" },
+      { id: "tri",      name: "Triangle", type: "triangle", color: "#55efc4" },
+      { id: "bell",     name: "Bell",     type: "bell",     color: "#a29bfe" },
+      { id: "pluck",    name: "Pluck",    type: "pluck",    color: "#fab1a0" },
+      { id: "soft",     name: "Soft",     type: "soft",     color: "#81ecec" },
+      { id: "bass",     name: "Bass",     type: "bass",     color: "#636e72" },
+      { id: "lead",     name: "Lead",     type: "lead",     color: "#fdcb6e" },
+      { id: "pad",      name: "Pad",      type: "pad",      color: "#dfe6e9" },
+      { id: "kick",     name: "Kick",     type: "kick",     color: "#2d3436" },
+      { id: "snare",    name: "Snare",    type: "snare",    color: "#b2bec3" },
+      { id: "hihat",    name: "Hi-hat",   type: "hihat",    color: "#dfe6e9" },
+      { id: "organ",    name: "Organ",    type: "organ",    color: "#e17055" },
+      { id: "harp",     name: "Harp",     type: "harp",     color: "#00cec9" },
+      { id: "chiptune", name: "Chiptune", type: "chiptune", color: "#6c5ce7" },
+    ];
+
+    function defaultColumnSounds(count = colCount) {
+      return Array.from({ length: count }, (_, i) => i % SOUND_PALETTE.length);
+    }
+
+    function clampColCount(value) {
+      return Math.max(MIN_COLS, Math.min(MAX_COLS, Number(value) || DEFAULT_COL_COUNT));
+    }
+
+    function updateGridLayout() {
+      const size = colCount > 36 ? 28 : colCount > 24 ? 32 : colCount > 16 ? 36 : 38;
+      document.documentElement.style.setProperty("--cols", colCount);
+      document.documentElement.style.setProperty("--cell-size", `${size}px`);
+    }
+
+    function updateHeaderMeta() {
+      $("gridMeta").textContent =
+        `${ROWS} pitches × ${colCount} columns · click or drag to paint · columns play left to right`;
+      $("totalSteps").textContent = colCount;
+      $("colCountVal").textContent = colCount;
+      if ($("colCount").value !== String(colCount)) $("colCount").value = colCount;
+    }
+
+    function refreshColSelect() {
+      const colSelect = $("editColSelect");
+      const prev = selectedEditCol;
+      colSelect.innerHTML = Array.from({ length: colCount }, (_, i) =>
+        `<option value="${i}">Column ${i + 1}</option>`).join("");
+      selectedEditCol = Math.min(prev, colCount - 1);
+      syncSoundEditor();
+    }
+
+    function setColCount(next) {
+      next = clampColCount(next);
+      if (next === colCount) return;
+
+      stopPlayback();
+      grid = migrateGrid(grid, next);
+      columnSounds = migrateColumnSounds(columnSounds, next);
+      mutedCols = new Set([...mutedCols].filter(c => c < next));
+      if (soloCol !== null && soloCol >= next) soloCol = null;
+
+      colCount = next;
+      updateGridLayout();
+      updateHeaderMeta();
+      buildGrid();
+      refreshColSelect();
+      syncGridUI();
+      updateColButtons();
+    }
+
+    const SCALES = {
+      pentatonic: {
+        labels: ["C6","A5","F5","D5","C5","A4","F4","D4","C4","A3","F3","D3","C3","A2","F2","D2","C2","A1","F1","C1"],
+        freqs: [1046.5,880,698.46,587.33,523.25,440,349.23,293.66,261.63,220,174.61,146.83,130.81,110,87.31,73.42,65.41,55,43.65,32.7],
+      },
+      major: {
+        labels: ["C6","B5","A5","G5","F5","E5","D5","C5","B4","A4","G4","F4","E4","D4","C4","B3","A3","G3","F3","E3"],
+        freqs: [1046.5,987.77,880,783.99,698.46,659.25,587.33,523.25,493.88,440,392,349.23,329.63,293.66,261.63,246.94,220,196,174.61,164.81],
+      },
+      minor: {
+        labels: ["A5","G5","F5","E5","D5","C5","B4","A4","G4","F4","E4","D4","C4","B3","A3","G3","F3","E3","D3","C3"],
+        freqs: [880,783.99,698.46,659.25,587.33,523.25,493.88,440,392,349.23,329.63,293.66,261.63,246.94,220,196,174.61,164.81,146.83,130.81],
+      },
+      blues: {
+        labels: ["C6","Bb5","G5","F5","Eb5","C5","Bb4","G4","F4","Eb4","C4","Bb3","G3","F3","Eb3","C3","Bb2","G2","F2","Eb2"],
+        freqs: [1046.5,932.33,783.99,698.46,622.25,523.25,466.16,392,349.23,311.13,261.63,233.08,196,174.61,155.56,130.81,116.54,98,87.31,77.78],
+      },
+    };
+
+    let scale = SCALES.pentatonic;
+    let grid = emptyGrid();
+    let columnSounds = defaultColumnSounds();
+    let cells = [];
+    let colBtns = [];
+    let soundSelects = [];
+    let rowEls = [];
+    let selectedEditCol = 0;
+    let mutedCols = new Set();
+    let soloCol = null;
+    let audioCtx = null;
+    let masterGain = null;
+    let isPlaying = false;
+    let playToken = 0;
+    let currentStep = -1;
+    let isPainting = false;
+    let paintValue = true;
+    let undoStack = [];
+    let redoStack = [];
+
+    const $ = id => document.getElementById(id);
+    const gridWrapper = $("gridWrapper");
+    const playBtn = $("playBtn");
+    const noteCountEl = $("noteCount");
+    const currentStepEl = $("currentStep");
+
+    function getColSound(col) {
+      return SOUND_PALETTE[columnSounds[col]] || SOUND_PALETTE[0];
+    }
+
+    function buildSoundOptions(selectEl, selectedIndex) {
+      selectEl.innerHTML = SOUND_PALETTE.map((s, i) =>
+        `<option value="${i}" ${i === selectedIndex ? "selected" : ""}>${s.name}</option>`
+      ).join("");
+    }
+
+    function refreshColumnSound(col) {
+      const sound = getColSound(col);
+      colBtns[col].textContent = sound.name;
+      colBtns[col].style.setProperty("--swatch", sound.color);
+      if (soundSelects[col]) {
+        soundSelects[col].style.setProperty("--swatch", sound.color);
+        soundSelects[col].value = columnSounds[col];
+        soundSelects[col].title = sound.name;
+      }
+      for (let r = 0; r < ROWS; r++) {
+        cells[r][col].style.setProperty("--color", sound.color);
+      }
+    }
+
+    function setColumnSound(col, paletteIndex, preview = true) {
+      columnSounds[col] = Number(paletteIndex);
+      refreshColumnSound(col);
+      if (selectedEditCol === col) syncSoundEditor();
+      if (preview) previewColSound(col);
+    }
+
+    function previewColSound(col) {
+      if (!isColAudible(col)) return;
+      const ctx = getAudioCtx();
+      playTone(scale.freqs[Math.floor(ROWS / 2)], getColSound(col), 0.3, ctx.currentTime, 0.75);
+    }
+
+    function syncSoundEditor() {
+      const col = selectedEditCol;
+      $("editColSelect").value = col;
+      $("editSoundSelect").value = columnSounds[col];
+      const sound = getColSound(col);
+      $("editSoundSwatch").style.setProperty("--swatch", sound.color);
+      colBtns.forEach((btn, i) => btn.classList.toggle("selected", i === col));
+    }
+
+    function initSoundEditor() {
+      const colSelect = $("editColSelect");
+      const soundSelect = $("editSoundSelect");
+
+      refreshColSelect();
+      buildSoundOptions(soundSelect, columnSounds[selectedEditCol]);
+
+      colSelect.addEventListener("change", e => {
+        selectedEditCol = Number(e.target.value);
+        syncSoundEditor();
+      });
+
+      soundSelect.addEventListener("change", e => {
+        setColumnSound(selectedEditCol, e.target.value);
+      });
+
+      $("previewSoundBtn").addEventListener("click", () => previewColSound(selectedEditCol));
+
+      $("applyAllSoundsBtn").addEventListener("click", () => {
+        const idx = Number($("editSoundSelect").value);
+        for (let c = 0; c < colCount; c++) setColumnSound(c, idx, false);
+        previewColSound(selectedEditCol);
+      });
+
+      syncSoundEditor();
+    }
+
+    function emptyGrid(cols = colCount) {
+      return Array.from({ length: ROWS }, () => Array(cols).fill(false));
+    }
+
+    function cloneGrid(g) {
+      return g.map(row => [...row]);
+    }
+
+    function pushHistory() {
+      undoStack.push(cloneGrid(grid));
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack = [];
+      updateHistoryButtons();
+    }
+
+    function updateHistoryButtons() {
+      $("undoBtn").disabled = undoStack.length === 0;
+      $("redoBtn").disabled = redoStack.length === 0;
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(cloneGrid(grid));
+      grid = undoStack.pop();
+      syncGridUI();
+      updateHistoryButtons();
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(cloneGrid(grid));
+      grid = redoStack.pop();
+      syncGridUI();
+      updateHistoryButtons();
+    }
+
+    function syncGridUI() {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) {
+          cells[r][c].classList.toggle("active", grid[r][c]);
+        }
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      let count = 0;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) if (grid[r][c]) count++;
+      }
+      noteCountEl.textContent = count;
+    }
+
+    function isColAudible(col) {
+      if (soloCol !== null) return col === soloCol;
+      return !mutedCols.has(col);
+    }
+
+    function setCell(row, col, value, record = true) {
+      if (grid[row][col] === value) return;
+      if (record) pushHistory();
+      grid[row][col] = value;
+      cells[row][col].classList.toggle("active", value);
+      updateStats();
+      if (value && !isPlaying) {
+        previewNote(row, col);
+      }
+    }
+
+    function toggleCell(row, col) {
+      setCell(row, col, !grid[row][col]);
+    }
+
+    function clearRow(row) {
+      if (!grid[row].some(Boolean)) return;
+      pushHistory();
+      for (let c = 0; c < colCount; c++) {
+        grid[row][c] = false;
+        cells[row][c].classList.remove("active");
+      }
+      updateStats();
+    }
+
+    function clearCol(col) {
+      if (!grid.some(row => row[col])) return;
+      pushHistory();
+      for (let r = 0; r < ROWS; r++) {
+        grid[r][col] = false;
+        cells[r][col].classList.remove("active");
+      }
+      updateStats();
+    }
+
+    function buildGrid() {
+      gridWrapper.innerHTML = "";
+      cells = [];
+      colBtns = [];
+      soundSelects = [];
+      rowEls = [];
+
+      const beatLabels = document.createElement("div");
+      beatLabels.className = "beat-labels";
+      beatLabels.innerHTML = `<span></span>` + Array.from({ length: colCount }, (_, i) =>
+        `<span>${i + 1}</span>`).join("");
+      gridWrapper.appendChild(beatLabels);
+
+      const colLabels = document.createElement("div");
+      colLabels.className = "column-labels";
+      colLabels.innerHTML = `<span></span>`;
+      for (let col = 0; col < colCount; col++) {
+        const btn = document.createElement("button");
+        btn.className = "col-btn";
+        const sound = getColSound(col);
+        btn.textContent = sound.name;
+        btn.style.setProperty("--swatch", sound.color);
+        btn.title = `${sound.name} — click mute, double-click solo, use dropdown below to change sound`;
+        let clickTimer = null;
+        btn.addEventListener("click", () => {
+          selectedEditCol = col;
+          syncSoundEditor();
+          if (clickTimer) {
+            clearTimeout(clickTimer);
+            clickTimer = null;
+            soloCol = soloCol === col ? null : col;
+            mutedCols.clear();
+          } else {
+            clickTimer = setTimeout(() => {
+              clickTimer = null;
+              if (soloCol !== null) { soloCol = null; mutedCols.clear(); }
+              else if (mutedCols.has(col)) mutedCols.delete(col);
+              else mutedCols.add(col);
+            }, 220);
+          }
+          updateColButtons();
+        });
+        colLabels.appendChild(btn);
+        colBtns.push(btn);
+      }
+      gridWrapper.appendChild(colLabels);
+
+      const soundSelectRow = document.createElement("div");
+      soundSelectRow.className = "sound-select-row";
+      soundSelectRow.innerHTML = `<span></span>`;
+      for (let col = 0; col < colCount; col++) {
+        const sel = document.createElement("select");
+        sel.title = "Change sound for this column";
+        buildSoundOptions(sel, columnSounds[col]);
+        sel.style.setProperty("--swatch", getColSound(col).color);
+        sel.addEventListener("change", e => {
+          selectedEditCol = col;
+          setColumnSound(col, e.target.value);
+        });
+        sel.addEventListener("focus", () => {
+          selectedEditCol = col;
+          syncSoundEditor();
+        });
+        soundSelectRow.appendChild(sel);
+        soundSelects.push(sel);
+      }
+      gridWrapper.appendChild(soundSelectRow);
+
+      for (let row = 0; row < ROWS; row++) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "grid-row";
+        rowEls.push(rowEl);
+
+        const label = document.createElement("button");
+        label.className = "pitch-label";
+        label.type = "button";
+        label.title = "Clear this pitch row";
+        label.addEventListener("click", () => clearRow(row));
+        rowEl.appendChild(label);
+
+        cells[row] = [];
+        for (let col = 0; col < colCount; col++) {
+          const cell = document.createElement("button");
+          cell.className = "cell";
+          cell.style.setProperty("--color", getColSound(col).color);
+          cell.dataset.row = row;
+          cell.dataset.col = col;
+
+          cell.addEventListener("mousedown", e => {
+            e.preventDefault();
+            isPainting = true;
+            paintValue = !grid[row][col];
+            pushHistory();
+            setCell(row, col, paintValue, false);
+          });
+          cell.addEventListener("mouseenter", () => {
+            if (isPainting) setCell(row, col, paintValue, false);
+          });
+          cell.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            setCell(row, col, false);
+          });
+
+          rowEl.appendChild(cell);
+          cells[row][col] = cell;
+        }
+        gridWrapper.appendChild(rowEl);
+      }
+
+      updatePitchLabels();
+      updateColButtons();
+    }
+
+    function stopPainting() {
+      isPainting = false;
+    }
+
+    function updatePitchLabels() {
+      for (let row = 0; row < ROWS; row++) {
+        rowEls[row].querySelector(".pitch-label").textContent = scale.labels[row];
+      }
+    }
+
+    function updateColButtons() {
+      colBtns.forEach((btn, i) => {
+        btn.classList.toggle("muted", mutedCols.has(i) && soloCol === null);
+        btn.classList.toggle("solo", soloCol === i);
+      });
+    }
+
+    function setPlayhead(col) {
+      currentStep = col;
+      currentStepEl.textContent = col >= 0 ? col + 1 : "—";
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) {
+          cells[r][c].classList.toggle("playhead", c === col);
+        }
+      }
+    }
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+        masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+        masterGain.gain.value = $("volume").value / 100;
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTone(freq, sound, duration, startTime, gainMul = 1) {
+      const ctx = getAudioCtx();
+      const gain = ctx.createGain();
+      gain.connect(masterGain);
+      const peak = 0.2 * gainMul;
+
+      const env = (attack, sustain, release) => {
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(peak, startTime + attack);
+        if (sustain > 0) gain.gain.linearRampToValueAtTime(peak * 0.85, startTime + sustain);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + release);
+      };
+
+      if (sound.type === "bell") {
+        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+        o1.type = o2.type = "sine";
+        o1.frequency.value = freq;
+        o2.frequency.value = freq * 2.4;
+        o1.connect(gain); o2.connect(gain);
+        env(0.01, 0, duration);
+        o1.start(startTime); o2.start(startTime);
+        o1.stop(startTime + duration); o2.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "pluck") {
+        const o = ctx.createOscillator();
+        o.type = "triangle"; o.frequency.value = freq; o.connect(gain);
+        env(0.005, 0, duration * 0.6);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "soft") {
+        const o = ctx.createOscillator();
+        o.type = "sine"; o.frequency.value = freq; o.connect(gain);
+        env(0.05, duration * 0.5, duration);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "bass") {
+        const o = ctx.createOscillator();
+        o.type = "sawtooth"; o.frequency.value = freq * 0.5;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass"; f.frequency.value = 400;
+        o.connect(f); f.connect(gain);
+        env(0.02, 0, duration);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "lead") {
+        const o = ctx.createOscillator();
+        o.type = "square"; o.frequency.value = freq;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.setValueAtTime(2000, startTime);
+        f.frequency.exponentialRampToValueAtTime(800, startTime + duration);
+        o.connect(f); f.connect(gain);
+        env(0.01, 0, duration);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "pad") {
+        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+        o1.type = o2.type = "sine";
+        o1.frequency.value = freq;
+        o2.frequency.value = freq * 1.005;
+        o1.connect(gain); o2.connect(gain);
+        env(0.1, duration * 0.7, duration);
+        o1.start(startTime); o2.start(startTime);
+        o1.stop(startTime + duration); o2.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "kick") {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(Math.max(80, freq * 0.25), startTime);
+        o.frequency.exponentialRampToValueAtTime(40, startTime + 0.12);
+        o.connect(gain);
+        env(0.005, 0, 0.25);
+        o.start(startTime); o.stop(startTime + 0.3);
+        return;
+      }
+      if (sound.type === "snare") {
+        const noise = ctx.createBufferSource();
+        noise.buffer = getNoiseBuffer(ctx, 0.2);
+        const f = ctx.createBiquadFilter();
+        f.type = "highpass"; f.frequency.value = 800;
+        noise.connect(f); f.connect(gain);
+        env(0.002, 0, 0.15);
+        noise.start(startTime); noise.stop(startTime + 0.2);
+        return;
+      }
+      if (sound.type === "hihat") {
+        const noise = ctx.createBufferSource();
+        noise.buffer = getNoiseBuffer(ctx, 0.08);
+        const f = ctx.createBiquadFilter();
+        f.type = "highpass"; f.frequency.value = 5000;
+        noise.connect(f); f.connect(gain);
+        env(0.001, 0, 0.05);
+        noise.start(startTime); noise.stop(startTime + 0.08);
+        return;
+      }
+      if (sound.type === "organ") {
+        [1, 2, 3].forEach((mul, i) => {
+          const o = ctx.createOscillator();
+          o.type = "sine";
+          o.frequency.value = freq * mul;
+          const g = ctx.createGain();
+          g.gain.value = 0.12 / (i + 1);
+          o.connect(g); g.connect(gain);
+          o.start(startTime); o.stop(startTime + duration);
+        });
+        env(0.02, duration * 0.6, duration);
+        return;
+      }
+      if (sound.type === "harp") {
+        const o = ctx.createOscillator();
+        o.type = "triangle";
+        o.frequency.value = freq;
+        o.connect(gain);
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(peak * 1.2, startTime + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration * 0.9);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+      if (sound.type === "chiptune") {
+        const o = ctx.createOscillator();
+        o.type = "square";
+        o.frequency.value = freq;
+        o.connect(gain);
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(peak * 0.9, startTime + 0.005);
+        gain.gain.setValueAtTime(peak * 0.9, startTime + duration * 0.7);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+        o.start(startTime); o.stop(startTime + duration);
+        return;
+      }
+
+      const o = ctx.createOscillator();
+      o.type = sound.type;
+      o.frequency.value = freq;
+      o.connect(gain);
+      env(0.01, 0, duration);
+      o.start(startTime); o.stop(startTime + duration);
+    }
+
+    let noiseBuffer = null;
+
+    function getNoiseBuffer(ctx, duration) {
+      if (!noiseBuffer || noiseBuffer.sampleRate !== ctx.sampleRate) {
+        noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      return noiseBuffer;
+    }
+
+    function playClick(time) {
+      const ctx = getAudioCtx();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "square";
+      o.frequency.value = 1000;
+      o.connect(g);
+      g.connect(masterGain);
+      g.gain.setValueAtTime(0.08, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+      o.start(time);
+      o.stop(time + 0.05);
+    }
+
+    function previewNote(row, col) {
+      if (!isColAudible(col)) return;
+      const ctx = getAudioCtx();
+      playTone(scale.freqs[row], getColSound(col), 0.25, ctx.currentTime, 0.7);
+    }
+
+    function playColumn(col) {
+      const ctx = getAudioCtx();
+      const now = ctx.currentTime;
+      const bpm = Number($("tempo").value);
+      const stepDuration = 60 / bpm;
+      const noteDuration = stepDuration * 0.85;
+
+      if ($("metronomeToggle").checked) playClick(now);
+
+      for (let row = 0; row < ROWS; row++) {
+        if (grid[row][col] && isColAudible(col)) {
+          cells[row][col].classList.add("playing");
+          playTone(scale.freqs[row], getColSound(col), noteDuration, now);
+        }
+      }
+    }
+
+    function clearPlayingHighlight() {
+      cells.flat().forEach(c => c.classList.remove("playing"));
+    }
+
+    async function playLoop() {
+      const token = ++playToken;
+      isPlaying = true;
+      playBtn.textContent = "■ Stop";
+      playBtn.classList.add("playing");
+      getAudioCtx();
+
+      const loop = $("loopToggle").checked;
+
+      do {
+        for (let col = 0; col < colCount; col++) {
+          if (!isPlaying || token !== playToken) break;
+          setPlayhead(col);
+          playColumn(col);
+          await sleep((60 / Number($("tempo").value)) * 1000);
+          clearPlayingHighlight();
+        }
+        setPlayhead(-1);
+      } while (loop && isPlaying && token === playToken);
+
+      if (token === playToken) stopPlayback();
+    }
+
+    function stopPlayback() {
+      isPlaying = false;
+      playToken++;
+      playBtn.textContent = "▶ Play";
+      playBtn.classList.remove("playing");
+      setPlayhead(-1);
+      clearPlayingHighlight();
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function clearAll() {
+      if (!grid.some(row => row.some(Boolean))) return;
+      pushHistory();
+      grid = emptyGrid();
+      syncGridUI();
+    }
+
+    function randomize() {
+      pushHistory();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) {
+          grid[r][c] = Math.random() < 0.22;
+        }
+      }
+      syncGridUI();
+    }
+
+    function invert() {
+      pushHistory();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) {
+          grid[r][c] = !grid[r][c];
+        }
+      }
+      syncGridUI();
+    }
+
+    function shift(dir) {
+      pushHistory();
+      const next = emptyGrid();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c++) {
+          const nc = (c + dir + colCount) % colCount;
+          next[r][nc] = grid[r][c];
+        }
+      }
+      grid = next;
+      syncGridUI();
+    }
+
+    function fillBeat() {
+      pushHistory();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < colCount; c += 2) {
+          if (r === ROWS - 1 || r === ROWS - 3) grid[r][c] = true;
+        }
+      }
+      syncGridUI();
+    }
+
+    const PRESETS = {
+      arp: () => {
+        const g = emptyGrid();
+        for (let c = 0; c < colCount; c++) g[c % ROWS][c] = true;
+        return g;
+      },
+      beat: () => {
+        const g = emptyGrid();
+        for (let c = 0; c < colCount; c++) {
+          g[ROWS - 1][c] = true;
+          if (c % 2 === 0) g[ROWS - 3][c] = true;
+          if (c % 4 === 0) g[ROWS - 5][c] = true;
+        }
+        return g;
+      },
+      melody: () => {
+        const g = emptyGrid();
+        const path = [1, 2, 1, 3, 2, 4, 3, 2, 1, 0];
+        for (let c = 0; c < colCount; c++) g[path[c % path.length]][c] = true;
+        return g;
+      },
+      chords: () => {
+        const g = emptyGrid();
+        [2, 4, 6, 12, 14, 16].forEach(r => {
+          for (let c = 0; c < colCount; c += 2) g[r][c] = true;
+        });
+        return g;
+      },
+    };
+
+    function loadPreset(name) {
+      if (!PRESETS[name]) return;
+      pushHistory();
+      grid = cloneGrid(PRESETS[name]());
+      syncGridUI();
+    }
+
+    function saveSlot() {
+      const slot = $("slotSelect").value;
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      data[slot] = {
+        grid, scale: $("scaleSelect").value,
+        tempo: $("tempo").value, volume: $("volume").value,
+        muted: [...mutedCols], solo: soloCol,
+        columnSounds: [...columnSounds],
+        colCount,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function migrateGrid(savedGrid, targetCols = colCount) {
+      if (!savedGrid?.length) return emptyGrid(targetCols);
+      return Array.from({ length: ROWS }, (_, r) => {
+        const row = savedGrid[r] || [];
+        return Array.from({ length: targetCols }, (_, c) => Boolean(row[c]));
+      });
+    }
+
+    function migrateColumnSounds(saved, targetCols = colCount) {
+      if (saved?.length) {
+        return Array.from({ length: targetCols }, (_, i) =>
+          saved[i] ?? (i % SOUND_PALETTE.length)
+        );
+      }
+      return defaultColumnSounds(targetCols);
+    }
+
+    function loadSlot() {
+      const slot = $("slotSelect").value;
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      const saved = data[slot];
+      if (!saved) return;
+      pushHistory();
+      const targetCols = clampColCount(saved.colCount ?? saved.grid?.[0]?.length ?? DEFAULT_COL_COUNT);
+      stopPlayback();
+
+      grid = migrateGrid(saved.grid, targetCols);
+      columnSounds = migrateColumnSounds(saved.columnSounds, targetCols);
+      mutedCols = new Set((saved.muted || []).filter(c => c < targetCols));
+      soloCol = saved.solo != null && saved.solo < targetCols ? saved.solo : null;
+
+      if (targetCols !== colCount) {
+        colCount = targetCols;
+        updateGridLayout();
+        updateHeaderMeta();
+        buildGrid();
+        refreshColSelect();
+      }
+
+      $("scaleSelect").value = saved.scale || "pentatonic";
+      scale = SCALES[$("scaleSelect").value];
+      $("tempo").value = saved.tempo || 120;
+      $("volume").value = saved.volume ?? 80;
+      $("tempoVal").textContent = `${$("tempo").value} BPM`;
+      $("volumeVal").textContent = `${$("volume").value}%`;
+      if (masterGain) masterGain.gain.value = $("volume").value / 100;
+      syncGridUI();
+      for (let c = 0; c < colCount; c++) refreshColumnSound(c);
+      updatePitchLabels();
+      updateColButtons();
+      syncSoundEditor();
+    }
+
+    playBtn.addEventListener("click", () => isPlaying ? stopPlayback() : playLoop());
+    $("clearBtn").addEventListener("click", () => { stopPlayback(); clearAll(); });
+    $("randomBtn").addEventListener("click", () => randomize());
+    $("invertBtn").addEventListener("click", () => invert());
+    $("shiftLeftBtn").addEventListener("click", () => shift(-1));
+    $("shiftRightBtn").addEventListener("click", () => shift(1));
+    $("fillBtn").addEventListener("click", () => fillBeat());
+    $("undoBtn").addEventListener("click", undo);
+    $("redoBtn").addEventListener("click", redo);
+    $("saveBtn").addEventListener("click", saveSlot);
+    $("loadBtn").addEventListener("click", loadSlot);
+
+    $("presetSelect").addEventListener("change", e => {
+      if (e.target.value) {
+        loadPreset(e.target.value);
+        e.target.value = "";
+      }
+    });
+
+    $("scaleSelect").addEventListener("change", e => {
+      scale = SCALES[e.target.value];
+      updatePitchLabels();
+    });
+
+    $("tempo").addEventListener("input", e => {
+      $("tempoVal").textContent = `${e.target.value} BPM`;
+    });
+
+    $("volume").addEventListener("input", e => {
+      $("volumeVal").textContent = `${e.target.value}%`;
+      if (masterGain) masterGain.gain.value = e.target.value / 100;
+    });
+
+    $("colCount").addEventListener("input", e => setColCount(e.target.value));
+
+    document.addEventListener("mouseup", stopPainting);
+    document.addEventListener("keydown", e => {
+      if (e.target.matches("input, select, textarea")) return;
+      if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+      if (e.code === "KeyZ" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); undo(); }
+      if (e.code === "KeyY" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); redo(); }
+      if (e.code === "Escape" && isPlaying) stopPlayback();
+    });
+
+    updateGridLayout();
+    updateHeaderMeta();
+    buildGrid();
+    initSoundEditor();
+    updateStats();
+  </script>
+</body>
+</html>
